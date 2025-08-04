@@ -1,0 +1,108 @@
+#define BLYNK_TEMPLATE_ID "YourTemplateID"
+#define BLYNK_TEMPLATE_NAME "YourDeviceName"
+#define BLYNK_AUTH_TOKEN "YourAuthToken"
+
+#include <Servo.h>
+#include <ESP8266WiFi.h>
+#include <BlynkSimpleEsp8266.h>
+
+// Blynk credentials
+
+
+char ssid[] = "YourNetworkName";      // Your WiFi SSID
+char pass[] = "YourPassword";         // Your WiFi Password
+
+// Define pins for LDR sensors
+const int LDR1_PIN = D2; // LDR sensor 1 (Digital pin D2)
+const int LDR2_PIN = D6; // LDR sensor 2 (Digital pin D6)
+
+// Define the pin for the servo motor
+const int SERVO_PIN = D1;
+
+// Create a servo object
+Servo servoMotor;
+
+// Define the angle limits
+int minAngle = 30;
+int maxAngle = 150;
+
+// Variable to store the current servo angle
+int currentAngle = 90; // Start at the middle position
+
+// Voltage sensing variables
+const int VOLTAGE_PIN = A0; // Voltage sensing pin (Analog pin A0)
+float R1 = 33000.0; // Resistor R1 value (33k ohms)
+float R2 = 4700.0;  // Resistor R2 value (4.7k ohms)
+float vout = 0.0;   // Voltage at A0
+float vin = 0.0;    // Input voltage to be calculated
+
+void setup() {
+  // Start serial communication for debugging
+  Serial.begin(9600);
+
+  // Initialize Blynk
+  //Blynk.begin(BLYNK_AUTH_TOKEN, ssid, pass);
+
+  // Attach the servo to the pin
+  servoMotor.attach(SERVO_PIN);
+
+  // Move the servo to the initial position (middle of the range)
+  servoMotor.write(currentAngle);
+
+  // Set the LDR pins as input
+  pinMode(LDR1_PIN, INPUT);
+  pinMode(LDR2_PIN, INPUT);
+}
+
+void loop() {
+  // Run Blynk functions
+  Blynk.run();
+
+  // Read the LDR sensor values (Digital 0 or 1)
+  int LDR1_state = digitalRead(LDR1_PIN);
+  int LDR2_state = digitalRead(LDR2_PIN);
+
+  // Print the sensor states for debugging
+  Serial.print("LDR1: ");
+  Serial.print(LDR1_state);
+  Serial.print(" LDR2: ");
+  Serial.println(LDR2_state);
+
+  // Logic to control the servo motor based on LDR sensor states
+  if (LDR1_state == 0 && LDR2_state == 1) {
+    // If LDR1 detects light and LDR2 does not, move the panel to the left
+    if (currentAngle > minAngle) {
+      currentAngle -= 1; // Decrease angle to move left
+      servoMotor.write(currentAngle);
+      delay(15); // Small delay for smooth movement
+    }
+  }
+  else if (LDR1_state == 1 && LDR2_state == 0) {
+    // If LDR2 detects light and LDR1 does not, move the panel to the right
+    if (currentAngle < maxAngle) {
+      currentAngle += 1; // Increase angle to move right
+      servoMotor.write(currentAngle);
+      delay(15); // Small delay for smooth movement
+    }
+  }
+
+  // Voltage sensing
+  int sensorValue = analogRead(VOLTAGE_PIN); // Read the A0 pin
+  vout = (sensorValue * 3.3) / 1024.0;       // Convert analog reading to voltage (0-3.3V range)
+  vin = vout * (R1 + R2) / R2;               // Calculate the input voltage using the voltage divider formula
+ 
+  // Check if vin is valid (sometimes we get zero due to no connection)
+  if (vin < 0.1) {
+    vin = 0.0; // Consider as zero if the voltage is too small
+  }
+
+  // Print the input voltage on the Serial Monitor
+  Serial.print("Input Voltage: ");
+  Serial.println(vin);
+
+  // Send the voltage data to Blynk on virtual pin V0
+  Blynk.virtualWrite(V0, vin);
+
+  // Wait a bit before checking the sensors and voltage again
+  delay(100);
+}
